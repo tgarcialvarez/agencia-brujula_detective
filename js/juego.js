@@ -65,7 +65,15 @@ function nuevoCaso() {
   const jefa = ir === RANGOS.length - 1 && perfil.casos >= RANGOS[ir].casos + 3 && Math.random() < 0.5;
   const ladron = jefa ? JEFA : elegir(SOSPECHOSOS);
   const n = r.ciudades + (jefa ? 1 : 0);
-  const ruta = barajar(CIUDADES.map((c) => c.id)).slice(0, n);
+  // Ruta encadenada: cada salto va a una de las 30 ciudades más cercanas, para que los vuelos
+  // no se coman la semana entera en los rangos altos.
+  const ruta = [elegir(CIUDADES).id];
+  while (ruta.length < n) {
+    const aqui = porId[ruta[ruta.length - 1]];
+    const cerca = CIUDADES.filter((c) => !ruta.includes(c.id))
+      .sort((x, y) => distanciaKm(aqui, x) - distanciaKm(aqui, y)).slice(0, 30);
+    ruta.push(elegir(cerca).id);
+  }
   // Rasgos repartidos por los testigos de la ruta (todas menos la última)
   const huecos = [];
   for (let i = 0; i < n - 1; i++) for (let j = 0; j < 3; j++) huecos.push([i, j]);
@@ -119,10 +127,15 @@ function generarPista(dest, ir) {
 function calcularDestinos() {
   const enRuta = caso.ruta[caso.paso] === caso.ciudad;
   const set = new Set();
-  if (enRuta && caso.paso < caso.ruta.length - 1) set.add(caso.ruta[caso.paso + 1]);
-  if (caso.anterior) set.add(caso.anterior);
-  const resto = barajar(CIUDADES.map((c) => c.id).filter((id) => id !== caso.ciudad && !caso.ruta.includes(id)));
-  while (set.size < 4) set.add(resto.pop());
+  const sig = enRuta && caso.paso < caso.ruta.length - 1 ? porId[caso.ruta[caso.paso + 1]] : null;
+  if (sig) set.add(sig.id);
+  if (!enRuta) set.add(caso.ruta[caso.paso]); // fuera de ruta: siempre se puede volver a la última ciudad buena
+  if (caso.anterior && caso.anterior !== caso.ciudad) set.add(caso.anterior);
+  const libres = CIUDADES.filter((c) => c.id !== caso.ciudad && !caso.ruta.includes(c.id));
+  // Los señuelos no deben compartir moneda, idioma ni región con el destino correcto (si no, la pista no sirve)
+  const claros = sig ? libres.filter((c) => c.moneda !== sig.moneda && c.idioma !== sig.idioma && c.region !== sig.region) : libres;
+  const resto = barajar(libres.filter((c) => !claros.includes(c))).map((c) => c.id).concat(barajar(claros).map((c) => c.id));
+  while (set.size < 4 && resto.length) set.add(resto.pop());
   return barajar([...set]);
 }
 
@@ -236,7 +249,7 @@ function investigar(i) {
   } else {
     s += `<p>“${elegir(["Sí, estuvo aquí.", "Claro que la recuerdo.", "Pasó por aquí hace poco.", "Sí, sí, hablé con esa persona."])} ${t.pista.texto}”</p>`;
     if (t.pista.bandera) s += `<img class="bandera-pista" src="banderas/${t.pista.bandera}.svg" alt="Bandera misteriosa">`;
-    caso.notas.push({ ciudad: c.ciudad, texto: t.pista.texto, bandera: t.pista.bandera });
+    if (!caso.notas.some((n) => n.ciudad === c.ciudad && n.texto === t.pista.texto)) caso.notas.push({ ciudad: c.ciudad, texto: t.pista.texto, bandera: t.pista.bandera });
     if (t.rasgo) s += fraseRasgo(t.rasgo, l, c);
   }
   pintarJuego(s);
@@ -347,11 +360,9 @@ function terminar(motivo) {
   } else {
     melodia([392, 330, 262]);
     titulo = motivo === "tiempo" ? "Se acabó el tiempo" : "Se escapó";
-    texto = {
-      tiempo: `<p>Son las 17:00 del domingo. ${l.nombre} ha desaparecido con ${caso.botin}.</p>`,
-      sinorden: `<p>Encuentras a <b>${l.nombre}</b> en ${c.ciudad}, pero sin una orden de arresto no puedes detenerle. Se marcha sonriendo.</p>`,
-      ordenmal: `<p>Encuentras a <b>${l.nombre}</b>, pero tu orden era contra <b>${sospechoso(caso.orden).nombre}</b>. Hay que dejarle ir.</p>`,
-    }[motivo];
+    if (motivo === "tiempo") texto = `<p>Son las 17:00 del domingo. ${l.nombre} ha desaparecido con ${caso.botin}.</p>`;
+    else if (motivo === "sinorden") texto = `<p>Encuentras a <b>${l.nombre}</b> en ${c.ciudad}, pero sin una orden de arresto no puedes detenerle. Se marcha sonriendo.</p>`;
+    else texto = `<p>Encuentras a <b>${l.nombre}</b>, pero tu orden era contra <b>${sospechoso(caso.orden).nombre}</b>. Hay que dejarle ir.</p>`;
     const ultima = porId[caso.ruta[caso.ruta.length - 1]];
     texto += `<p class="mini">Su escondite estaba en ${ultima.ciudad}. Ruta real: ${caso.ruta.map((id) => porId[id].ciudad).join(" → ")}.</p>`;
   }
@@ -418,7 +429,13 @@ function ayuda() {
 
 // ---------- Eventos ----------
 document.addEventListener("DOMContentLoaded", () => {
-  $("#btn-nuevo").onclick = empezar;
+  $("#btn-nuevo").onclick = () => {
+    if (caso && !caso.fin) {
+      if (!confirm("Tienes un caso sin terminar. ¿Abandonarlo y empezar otro?")) return;
+      perfil.fallos++;
+    }
+    empezar();
+  };
   $("#btn-continuar").onclick = () => { $("#dialogo").innerHTML = ""; mostrar("juego"); pintarJuego(); };
   $("#btn-ayuda").onclick = ayuda;
   $("#ayuda-cerrar").onclick = () => $("#ayuda").hidden = true;

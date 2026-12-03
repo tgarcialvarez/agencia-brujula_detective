@@ -1248,7 +1248,7 @@ const CIUDADES = [
 "region": "el sur de Asia",
 "continente": "Asia",
 "pistas": [
-"Quería ver la Puerta de la India.",
+"Quería ver el gran arco de piedra dedicado a los soldados de la Primera Guerra Mundial.",
 "Preguntó por trenes hacia Agra para ver el Taj Mahal.",
 "Dijo que compraría especias en Chandni Chowk."
 ],

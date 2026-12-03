@@ -1,5 +1,12 @@
-const CACHE = "brujula-v1";
+const CACHE = "brujula-v2";
 const ARCHIVOS = ["./","index.html","manifest.webmanifest","css/estilo.css","js/datos.js","js/mapa.js","js/personajes.js","js/juego.js","iconos/icono.svg","iconos/icono-192.png","iconos/icono-512.png","banderas/ae.svg","banderas/ar.svg","banderas/at.svg","banderas/au.svg","banderas/bg.svg","banderas/bo.svg","banderas/br.svg","banderas/bt.svg","banderas/ca.svg","banderas/cd.svg","banderas/ch.svg","banderas/cl.svg","banderas/cn.svg","banderas/co.svg","banderas/cr.svg","banderas/cu.svg","banderas/cz.svg","banderas/de.svg","banderas/dk.svg","banderas/do.svg","banderas/ec.svg","banderas/ee.svg","banderas/eg.svg","banderas/es.svg","banderas/et.svg","banderas/fi.svg","banderas/fj.svg","banderas/fr.svg","banderas/gb.svg","banderas/gh.svg","banderas/gr.svg","banderas/gt.svg","banderas/hr.svg","banderas/hu.svg","banderas/id.svg","banderas/ie.svg","banderas/in.svg","banderas/ir.svg","banderas/is.svg","banderas/it.svg","banderas/jm.svg","banderas/jo.svg","banderas/jp.svg","banderas/ke.svg","banderas/kh.svg","banderas/kr.svg","banderas/kz.svg","banderas/lk.svg","banderas/ma.svg","banderas/mg.svg","banderas/mk.svg","banderas/mn.svg","banderas/mx.svg","banderas/my.svg","banderas/na.svg","banderas/ng.svg","banderas/nl.svg","banderas/no.svg","banderas/np.svg","banderas/nz.svg","banderas/pa.svg","banderas/pe.svg","banderas/pg.svg","banderas/ph.svg","banderas/pl.svg","banderas/pt.svg","banderas/py.svg","banderas/ro.svg","banderas/rs.svg","banderas/ru.svg","banderas/rw.svg","banderas/sa.svg","banderas/se.svg","banderas/sg.svg","banderas/sn.svg","banderas/ss.svg","banderas/th.svg","banderas/tn.svg","banderas/tr.svg","banderas/tz.svg","banderas/ua.svg","banderas/us.svg","banderas/uy.svg","banderas/uz.svg","banderas/ve.svg","banderas/vn.svg","banderas/za.svg",];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ARCHIVOS)).then(() => self.skipWaiting())));
 self.addEventListener("activate", (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
-self.addEventListener("fetch", (e) => e.respondWith(caches.match(e.request).then((r) => r || fetch(e.request))));
+// Red primero (así llegan las actualizaciones); sin conexión, se usa la caché.
+self.addEventListener("fetch", (e) => {
+  if (e.request.method !== "GET") return;
+  e.respondWith(fetch(e.request).then((r) => {
+    if (r.ok) { const copia = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copia)); }
+    return r;
+  }).catch(() => caches.match(e.request, { ignoreSearch: true })));
+});
